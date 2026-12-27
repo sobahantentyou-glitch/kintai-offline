@@ -1,5 +1,5 @@
 // そば半 非常用勤怠：ネットがなくても開けるように、アプリ本体をiPadにしまっておく
-const CACHE = 'sbk-v4';
+const CACHE = 'sbk-v5';
 const FILES = ['./', './index.html', './manifest.json', './icon-180.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

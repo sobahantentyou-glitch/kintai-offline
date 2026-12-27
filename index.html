@@ -157,6 +157,11 @@ td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
     <p class="note">打刻一覧は、もう1台のiPadへのコピーや、あとで勤怠アプリへ戻すときに使います。AirDropはネットがなくても送れます。</p>
   </div>
 
+  <div class="sec"><h3>freee用のCSV（給与の締め：前の月の21日〜20日）</h3>
+    <div class="row"><input type="month" id="fMonth"> 分 <button class="btn small" onclick="exportFreee(v('fMonth'))">freee用CSVを書き出す</button></div>
+    <p class="note">今の勤怠アプリの「freee勤怠」と同じ列です。もう1台の打刻も先に読み込んでから書き出してください。</p>
+  </div>
+
   <div class="sec"><h3>CSVの読み込み（もう1台の分を合わせる）</h3>
     <input type="file" id="imp" accept=".csv,text/csv" multiple onchange="importCSV(this.files)">
     <p class="note">同じ記録は二重になりません。2台で押してしまった分も、ここで1つにまとまります。</p>
@@ -170,6 +175,8 @@ td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
     <textarea id="itemsTxt"></textarea>
     <div style="margin-top:12px">打刻しない人の、いつもの時間（例：店長 11:00-14:00 17:00-20:00）。その日に打刻があれば、打刻のほうを使います。</div>
     <textarea id="fixedTxt" style="height:90px"></textarea>
+    <div style="margin-top:12px">freeeの従業員番号（1行に「名前,番号」。変形労働の人は「名前,番号,変形」）</div>
+    <textarea id="empTxt" style="height:120px"></textarea>
     <div class="row">損益分岐点（日商・円）<input type="number" id="beTxt" style="width:160px"></div>
     <div class="row"><button class="btn small" onclick="saveStaff()">名簿・在庫・時間を保存</button> <button class="btn small light" onclick="changePin()">暗証番号を変える</button></div>
   </div>
@@ -290,7 +297,8 @@ function openAdmin(){
   else if(prompt('暗証番号を入れてください')!==pin){alert('暗証番号がちがいます');return}
   $('aDay').value=$('eFrom').value=$('eTo').value=today();
   $('addTime').value=hm(new Date());
-  $('devName').value=dev();$('staffTxt').value=staff().join('\n');$('itemsTxt').value=items().join('\n');$('fixedTxt').value=ls.get('sbk_fixed','');$('beTxt').value=ls.get('sbk_be','')||'';
+  $('devName').value=dev();$('staffTxt').value=staff().join('\n');$('itemsTxt').value=items().join('\n');$('fixedTxt').value=ls.get('sbk_fixed','');$('beTxt').value=ls.get('sbk_be','')||'';$('empTxt').value=ls.get('sbk_emp','');
+  {const n=new Date(),m=new Date(n.getFullYear(),n.getMonth()+(n.getDate()>20?1:0),1);$('fMonth').value=m.getFullYear()+'-'+pad(m.getMonth()+1)}
   renderRecs();$('admin').classList.add('show');
 }
 function renderRecs(){
@@ -305,7 +313,7 @@ function delRec(id){if(!confirm('この記録を削除しますか？'))return;l
 function addRec(){const t=v('addTime'),d=v('aDay');if(!t||!d)return;const a=recs();
   a.push({id:newId(),d,t,name:v('addName'),type:v('addType'),dev:dev(),at:Date.now(),edited:true});ls.set(K.rec,a);renderRecs();render();toast('追加しました')}
 function saveDev(){const n=v('devName').trim();if(!n)return;ls.set(K.dev,n);render();toast('端末名を保存しました')}
-function saveStaff(){const it=v('itemsTxt').split('\n').map(s=>s.trim()).filter(Boolean);if(it.length)ls.set('sbk_items',[...new Set(it)]);ls.set('sbk_fixed',v('fixedTxt').trim());ls.set('sbk_be',Number(v('beTxt'))||0);if($('nippo').style.display==='block')loadNippo();const a=v('staffTxt').split('\n').map(s=>s.trim()).filter(Boolean);if(!a.length)return;ls.set(K.staff,[...new Set(a)]);render();renderRecs();toast('名簿を保存しました')}
+function saveStaff(){const it=v('itemsTxt').split('\n').map(s=>s.trim()).filter(Boolean);if(it.length)ls.set('sbk_items',[...new Set(it)]);ls.set('sbk_fixed',v('fixedTxt').trim());ls.set('sbk_be',Number(v('beTxt'))||0);ls.set('sbk_emp',v('empTxt').trim());if($('nippo').style.display==='block')loadNippo();const a=v('staffTxt').split('\n').map(s=>s.trim()).filter(Boolean);if(!a.length)return;ls.set(K.staff,[...new Set(a)]);render();renderRecs();toast('名簿を保存しました')}
 function changePin(){const p=prompt('新しい暗証番号（4けた）');if(p&&/^\d{4}$/.test(p)){ls.set(K.pin,p);toast('暗証番号を変えました')}else if(p!==null)alert('4けたの数字にしてください')}
 
 /* ---- 日報 ---- */
@@ -367,6 +375,35 @@ function importNippoRows(h,rows){const a=nippoAll();let add=0;const ix=n=>h.inde
     const n={lunch:r[1]==='昼のみ',who:r[2],u,dev:r[ix('端末')],items:{}};NCOLS.forEach(c=>n[c[0]]=r[ix(c[1])]??'');
     h.forEach((k,i)=>{if(k.startsWith('残り:'))n.items[k.slice(3)]=r[i]});a[d]=n;add++});
   ls.set('sbk_nippo',a);return add}
+
+/* ---- freee ---- */
+function periodOf(ym){const[y,m]=ym.split('-').map(Number),py=m===1?y-1:y,pm=m===1?12:m-1;return{start:py+'-'+pad(pm)+'-21',end:ym+'-20'}}
+function empMap(){const o={};ls.get('sbk_emp','').split('\n').forEach(l=>{const a=l.split(/[,、，]/).map(x=>x.trim());if(a[0]&&a[1])o[a[0]]={no:a[1],henkei:a[2]==='変形'}});return o}
+function nightPart(a,b){let n=0;[[0,300],[1320,1740]].forEach(([x,y])=>{n+=Math.max(0,Math.min(b,y)-Math.max(a,x))});return n}
+function freeeRows(ym){
+  const P=periodOf(ym),E=empMap(),list=recs().filter(r=>r.d>=P.start&&r.d<=P.end),biz=[...new Set(list.map(r=>r.d))],per={},g={};
+  const add=(n,d,a,b)=>{if(b<a)b+=1440;if(b<=a)return;const o=((per[n]??={})[d]??={w:0,nt:0});o.w+=b-a;o.nt+=nightPart(a,b)};
+  list.forEach(r=>((g[r.name]??={})[r.d]??=[]).push(r));
+  for(const n in g)for(const d in g[n]){let inT=null;sortR(g[n][d]).forEach(r=>{if(r.type==='in')inT=toM(r.t);else if(inT!==null){add(n,d,inT,toM(r.t));inT=null}})}
+  fixedList().forEach(f=>biz.forEach(d=>{if(g[f.name]&&g[f.name][d])return;f.t.forEach(([a,b])=>add(f.name,d,toM(a),toM(b)))}));
+  const days=Math.round((Date.parse(P.end)-Date.parse(P.start))/864e5)+1,cap=Math.floor(40*days/7)*60;
+  const rows=[['従業員番号','氏名','所定労働時間（分）','法定内残業時間（分）','時間外労働時間（分）','所定休日労働時間（分）','深夜労働時間（分）','法定休日労働時間（分）','総労働時間（分）','総労働日数','所定労働出勤日数','所定休日出勤日数','法定休日出勤日数','遅刻時間（分）','早退時間（分）','欠勤日数','遅刻日数','早退日数','有休取得日数','集計開始日','集計終了日','みなし外の法定内残業時間（分）','みなし外の時間外労働時間（分）','不足時間（分）']],miss=[];
+  Object.keys(per).filter(n=>E[n]||!fixedList().some(f=>f.name===n)).sort((a,b)=>(E[a]?.no||'~').localeCompare(E[b]?.no||'~')).forEach(n=>{
+    const e=E[n];if(!e){miss.push(n);return}
+    const ds=Object.keys(per[n]);let work=0,ot=0,nt=0,tue=0;
+    ds.forEach(d=>{const o=per[n][d];work+=o.w;nt+=o.nt;if(!e.henkei)ot+=Math.max(0,o.w-480);if(new Date(d+'T00:00').getDay()===2)tue++});
+    if(e.henkei)ot=Math.max(0,work-cap);
+    rows.push([e.no,n,work-ot,0,ot,'',nt,0,work,ds.length,ds.length-tue,tue,0,0,0,0,0,0,0,P.start.replace(/-/g,'/'),P.end.replace(/-/g,'/'),'','','']);
+  });
+  return{rows,miss};
+}
+async function exportFreee(ym){if(!ym)return;const{rows,miss}=freeeRows(ym);
+  if(rows.length===1){alert(miss.length?'従業員番号が入っていません（管理の設定で入れてください）':'この期間の打刻がありません');return}
+  const name=`freee勤怠_${ym}_非常用.csv`,file=new File([toCSV(rows)],name,{type:'text/csv'});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file],title:name});
+    else{const x=document.createElement('a');x.href=URL.createObjectURL(file);x.download=name;document.body.appendChild(x);x.click();x.remove()}}
+  catch(e){if(e.name!=='AbortError')alert('保存できませんでした：'+e.message)}
+  if(miss.length)alert('従業員番号がないので入れなかった人：'+miss.join('、'))}
 
 /* ---- 時計・ネット・起動 ---- */
 function tick(){const n=new Date();$('clock').textContent=hm(n);$('date').textContent=n.toLocaleDateString('ja-JP',{month:'long',day:'numeric',weekday:'short'})}
