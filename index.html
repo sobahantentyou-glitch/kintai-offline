@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="非常用勤怠">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#2b2118">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>そば半 非常用勤怠</title>
+<style>
+:root{--bg:#f5efe6;--ink:#2b2118;--sub:#7a6a58;--card:#fff;--in:#2f7d4f;--out:#b5462f;--gold:#e8c27a;--line:#e2d8c8}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--ink);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{background:var(--ink);color:#f5efe6;padding:14px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header h1{font-size:20px;margin:0;font-weight:600}
+#clock{font-size:40px;font-weight:700;font-variant-numeric:tabular-nums;margin-left:auto}
+#date{font-size:15px;opacity:.8}
+.pill{font-size:13px;padding:4px 10px;border-radius:99px;background:#ffffff22}
+.pill.off{background:var(--out)}
+#warn{display:none;background:#fff3cd;color:#6b4f00;padding:10px 20px;font-size:15px}
+main{padding:18px 20px 120px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
+.staff{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:18px 12px;text-align:center;font-size:24px;font-weight:700;color:var(--ink);min-height:110px}
+.staff small{display:block;font-size:14px;font-weight:500;margin-top:8px;color:var(--sub)}
+.staff.working{border-color:var(--in);background:#eef7f1}
+.staff.working small{color:var(--in)}
+.staff.done small{color:var(--out)}
+footer{position:fixed;left:0;right:0;bottom:0;background:#fffaf2;border-top:1px solid var(--line);padding:12px 20px calc(12px + env(safe-area-inset-bottom));display:flex;gap:12px;align-items:center}
+footer .info{font-size:14px;color:var(--sub);flex:1}
+footer .info.alert{color:var(--out);font-weight:600}
+button{font:inherit;cursor:pointer}
+.btn{border:0;border-radius:12px;padding:14px 20px;font-size:17px;font-weight:700;background:var(--ink);color:#fff}
+.btn.light{background:#eee3d2;color:var(--ink)}
+.btn.in{background:var(--in)}.btn.out{background:var(--out)}
+.btn.small{padding:8px 12px;font-size:14px}
+.overlay{position:fixed;inset:0;background:#0008;display:none;align-items:center;justify-content:center;z-index:10;padding:20px}
+.overlay.show{display:flex}
+.box{background:#fff;border-radius:20px;padding:28px;width:100%;max-width:520px;max-height:92vh;overflow:auto}
+.box.wide{max-width:900px}
+.box h2{margin:0 0 6px;font-size:28px}
+.box .now{font-size:20px;color:var(--sub);margin-bottom:22px}
+.big{display:flex;gap:14px}
+.big .btn{flex:1;font-size:26px;padding:26px 0}
+.big .btn.dim{opacity:.45}
+#toast{position:fixed;left:50%;top:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:16px 26px;border-radius:14px;font-size:20px;display:none;z-index:20}
+.sec{border-top:1px solid var(--line);padding-top:16px;margin-top:18px}
+.sec h3{margin:0 0 10px;font-size:17px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}
+input,select,textarea{font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px}
+textarea{width:100%;height:160px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
+.note{font-size:13px;color:var(--sub)}
+</style>
+</head>
+<body>
+<header>
+  <h1>そば半 非常用勤怠</h1>
+  <span id="net" class="pill">オンライン</span>
+  <span id="devp" class="pill"></span>
+  <div style="margin-left:auto;text-align:right"><div id="clock">--:--</div><div id="date"></div></div>
+</header>
+<div id="warn">ホーム画面に追加して使ってください（共有ボタン →「ホーム画面に追加」）。そうしないと、しばらく開かないうちに記録が消えることがあります。</div>
+<main><div id="grid"></div></main>
+<footer>
+  <div id="saveinfo" class="info"></div>
+  <button class="btn light" onclick="openAdmin()">管理</button>
+  <button class="btn" onclick="exportCSV(today(),today(),'punch')">今日の分を保存（CSV）</button>
+</footer>
+
+<!-- 打刻の確認 -->
+<div id="punch" class="overlay"><div class="box">
+  <h2 id="pName"></h2>
+  <div class="now" id="pNow"></div>
+  <div class="big">
+    <button class="btn in" id="bIn" onclick="punch('in')">出勤</button>
+    <button class="btn out" id="bOut" onclick="punch('out')">退勤</button>
+  </div>
+  <div class="row" style="justify-content:center;margin-top:18px"><button class="btn light" onclick="closeO('punch')">やめる</button></div>
+</div></div>
+
+<!-- 管理画面 -->
+<div id="admin" class="overlay"><div class="box wide">
+  <div class="row" style="justify-content:space-between"><h2>管理</h2><button class="btn light" onclick="closeO('admin')">閉じる</button></div>
+
+  <div class="sec"><h3>打刻の記録（修正・削除・追加）</h3>
+    <div class="row"><input type="date" id="aDay" onchange="renderRecs()"></div>
+    <table><thead><tr><th>名前</th><th>種別</th><th>時刻</th><th>端末</th><th></th></tr></thead><tbody id="recs"></tbody></table>
+    <div class="row">
+      <select id="addName"></select>
+      <select id="addType"><option value="in">出勤</option><option value="out">退勤</option></select>
+      <input type="time" id="addTime">
+      <button class="btn small" onclick="addRec()">追加</button>
+    </div>
+  </div>
+
+  <div class="sec"><h3>CSVの書き出し</h3>
+    <div class="row"><input type="date" id="eFrom"> 〜 <input type="date" id="eTo"></div>
+    <div class="row">
+      <button class="btn small" onclick="exportCSV(v('eFrom'),v('eTo'),'punch')">打刻一覧</button>
+      <button class="btn small" onclick="exportCSV(v('eFrom'),v('eTo'),'day')">日別まとめ（労働時間）</button>
+    </div>
+    <p class="note">打刻一覧は、もう1台のiPadへのコピーや、あとで勤怠アプリへ戻すときに使います。AirDropはネットがなくても送れます。</p>
+  </div>
+
+  <div class="sec"><h3>CSVの読み込み（もう1台の分を合わせる）</h3>
+    <input type="file" id="imp" accept=".csv,text/csv" multiple onchange="importCSV(this.files)">
+    <p class="note">同じ記録は二重になりません。2台で押してしまった分も、ここで1つにまとまります。</p>
+  </div>
+
+  <div class="sec"><h3>設定</h3>
+    <div class="row">この端末の名前 <input id="devName" placeholder="例：iPad1" style="width:140px"> <button class="btn small" onclick="saveDev()">保存</button></div>
+    <div>スタッフ名簿（1行に1人）</div>
+    <textarea id="staffTxt"></textarea>
+    <div class="row"><button class="btn small" onclick="saveStaff()">名簿を保存</button> <button class="btn small light" onclick="changePin()">暗証番号を変える</button></div>
+  </div>
+</div></div>
+
+<div id="toast"></div>
+
+<script>
+const K={rec:'sbk_records',staff:'sbk_staff',dev:'sbk_dev',pin:'sbk_pin',saved:'sbk_saved'};
+const DEFAULT_STAFF=[];
+const TYPE={in:'出勤',out:'退勤'};
+let cur=null;
+
+const ls={get(k,d){try{const x=localStorage.getItem(k);return x===null?d:JSON.parse(x)}catch(e){return d}},
+          set(k,x){try{localStorage.setItem(k,JSON.stringify(x));return true}catch(e){alert('保存できませんでした：'+e.message);return false}}};
+const recs=()=>ls.get(K.rec,[]);
+const staff=()=>ls.get(K.staff,DEFAULT_STAFF);
+const dev=()=>ls.get(K.dev,'iPad');
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const hm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
+const today=()=>ymd(new Date());
+const v=id=>document.getElementById(id).value;
+const $=id=>document.getElementById(id);
+const sortR=a=>a.sort((x,y)=>(x.d+x.t).localeCompare(y.d+y.t)||x.at-y.at);
+
+function toast(msg){const t=$('toast');t.textContent=msg;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',2500)}
+function closeO(id){$(id).classList.remove('show')}
+
+function stateOf(name){
+  const r=recs().filter(x=>x.d===today()&&x.name===name);sortR(r);
+  const last=r[r.length-1];
+  if(!last)return{cls:'',txt:'',next:'in'};
+  return last.type==='in'?{cls:'working',txt:'出勤中 '+last.t+'〜',next:'out'}:{cls:'done',txt:'退勤 '+last.t,next:'in'};
+}
+function render(){
+  if(!staff().length){$('grid').innerHTML='<p style="font-size:20px">スタッフ名簿がまだありません。右下の「管理」から名簿を入れてください。</p>';}
+  else $('grid').innerHTML=staff().map(n=>{const s=stateOf(n);return `<button class="staff ${s.cls}" onclick="openPunch(this.dataset.n)" data-n="${esc(n)}">${esc(n)}<small>${s.txt}</small></button>`}).join('');
+  $('devp').textContent=dev();
+  const last=ls.get(K.saved,null), unsaved=recs().filter(r=>!last||r.at>last).length, info=$('saveinfo');
+  info.textContent=(last?'最後のCSV保存：'+new Date(last).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'まだCSVを保存していません')+(unsaved?`（未保存の打刻 ${unsaved}件）`:'');
+  info.className='info'+(unsaved?' alert':'');
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+function openPunch(name){
+  cur=name;const s=stateOf(name);
+  $('pName').textContent=name+' さん';$('pNow').textContent='いまの時刻 '+hm(new Date());
+  $('bIn').classList.toggle('dim',s.next!=='in');$('bOut').classList.toggle('dim',s.next!=='out');
+  $('punch').classList.add('show');
+}
+function newId(){return dev()+'-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+function punch(type){
+  const now=new Date(), a=recs();
+  a.push({id:newId(),d:ymd(now),t:hm(now),name:cur,type,dev:dev(),at:now.getTime()});
+  if(ls.set(K.rec,a)){closeO('punch');toast(`${cur}さん ${TYPE[type]} ${hm(now)} 記録しました`);render()}
+}
+
+/* ---- CSV ---- */
+function csvCell(x){x=String(x??'');return /[",\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x}
+function toCSV(rows){return '\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')}
+function parseCSV(txt){
+  txt=txt.replace(/^\ufeff/,'');const out=[];let row=[],f='',q=false;
+  for(let i=0;i<txt.length;i++){const c=txt[i];
+    if(q){if(c==='"'){if(txt[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;else if(c===','){row.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&txt[i+1]==='\n')i++;row.push(f);out.push(row);row=[];f=''}
+    else f+=c}
+  if(f!==''||row.length){row.push(f);out.push(row)}
+  return out.filter(r=>r.some(x=>x!==''));
+}
+function inRange(r,from,to){return(!from||r.d>=from)&&(!to||r.d<=to)}
+function daySummary(list){
+  const g={};list.forEach(r=>{(g[r.d+'\t'+r.name]??=[]).push(r)});
+  const rows=[['日付','名前','出勤','退勤','労働時間(分)','労働時間','メモ']];
+  Object.keys(g).sort().forEach(k=>{
+    const [d,name]=k.split('\t'), a=sortR(g[k]);let inT=null;
+    const push=(i,o,memo)=>{let m='';if(i&&o){const [h1,m1]=i.split(':').map(Number),[h2,m2]=o.split(':').map(Number);m=(h2*60+m2)-(h1*60+m1)}
+      rows.push([d,name,i||'',o||'',m,m!==''?Math.floor(m/60)+':'+pad(m%60):'',memo])};
+    a.forEach(r=>{if(r.type==='in'){if(inT)push(inT,null,'退勤の打刻なし');inT=r.t}else{if(inT){push(inT,r.t,'');inT=null}else push(null,r.t,'出勤の打刻なし')}});
+    if(inT)push(inT,null,'退勤の打刻なし');
+  });
+  return rows;
+}
+async function exportCSV(from,to,kind){
+  const list=sortR(recs().filter(r=>inRange(r,from,to)));
+  if(!list.length){toast('その期間の記録はありません');return}
+  const rows=kind==='day'?daySummary(list):[['記録ID','日付','時刻','名前','種別','端末','修正']].concat(list.map(r=>[r.id,r.d,r.t,r.name,TYPE[r.type],r.dev,r.edited?'修正あり':'']));
+  const label=(from===to?from:from+'_'+to);
+  const name=`非常用勤怠_${kind==='day'?'日別まとめ':'打刻'}_${label}_${dev()}.csv`;
+  const file=new File([toCSV(rows)],name,{type:'text/csv'});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name})}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove()}
+    if(kind==='punch'){ls.set(K.saved,Date.now());render()}
+  }catch(e){if(e.name!=='AbortError')alert('保存できませんでした：'+e.message)}
+}
+async function importCSV(files){
+  const a=recs(), ids=new Set(a.map(r=>r.id));let add=0,skip=0;
+  const rev={'出勤':'in','退勤':'out'};
+  for(const f of files){
+    const rows=parseCSV(await f.text()), h=rows.shift()||[];
+    const ix=n=>h.indexOf(n);
+    if(ix('記録ID')<0){alert(f.name+' は打刻一覧のCSVではありません');continue}
+    rows.forEach(r=>{const id=r[ix('記録ID')];if(!id||ids.has(id)){skip++;return}
+      const type=rev[r[ix('種別')]];if(!type){skip++;return}
+      a.push({id,d:r[ix('日付')],t:r[ix('時刻')],name:r[ix('名前')],type,dev:r[ix('端末')],at:Date.parse(r[ix('日付')]+'T'+r[ix('時刻')])||Date.now(),edited:!!r[ix('修正')]});
+      ids.add(id);add++});
+  }
+  if(ls.set(K.rec,a)){alert(`${add}件 取り込みました（同じ記録 ${skip}件は飛ばしました）`);$('imp').value='';render();renderRecs()}
+}
+
+/* ---- 管理 ---- */
+function openAdmin(){
+  let pin=ls.get(K.pin,null);
+  if(!pin){pin=prompt('管理画面の暗証番号（4けた）を決めてください');if(!pin||!/^\d{4}$/.test(pin)){alert('4けたの数字で決めてください');return}ls.set(K.pin,pin)}
+  else if(prompt('暗証番号を入れてください')!==pin){alert('暗証番号がちがいます');return}
+  $('aDay').value=$('eFrom').value=$('eTo').value=today();
+  $('addTime').value=hm(new Date());
+  $('devName').value=dev();$('staffTxt').value=staff().join('\n');
+  renderRecs();$('admin').classList.add('show');
+}
+function renderRecs(){
+  const d=v('aDay'), list=sortR(recs().filter(r=>r.d===d));
+  $('recs').innerHTML=list.length?list.map(r=>`<tr><td>${esc(r.name)}</td><td>${TYPE[r.type]}</td>
+    <td><input type="time" value="${r.t}" onchange="editRec('${r.id}',this.value)"></td><td>${esc(r.dev)}</td>
+    <td><button class="btn small out" onclick="delRec('${r.id}')">削除</button></td></tr>`).join(''):'<tr><td colspan="5" class="note">この日の記録はありません</td></tr>';
+  $('addName').innerHTML=staff().map(n=>`<option>${esc(n)}</option>`).join('');
+}
+function editRec(id,t){if(!t)return;const a=recs(),r=a.find(x=>x.id===id);if(!r)return;r.t=t;r.edited=true;r.at=Date.now();ls.set(K.rec,a);toast('時刻を直しました');render()}
+function delRec(id){if(!confirm('この記録を削除しますか？'))return;ls.set(K.rec,recs().filter(x=>x.id!==id));renderRecs();render()}
+function addRec(){const t=v('addTime'),d=v('aDay');if(!t||!d)return;const a=recs();
+  a.push({id:newId(),d,t,name:v('addName'),type:v('addType'),dev:dev(),at:Date.now(),edited:true});ls.set(K.rec,a);renderRecs();render();toast('追加しました')}
+function saveDev(){const n=v('devName').trim();if(!n)return;ls.set(K.dev,n);render();toast('端末名を保存しました')}
+function saveStaff(){const a=v('staffTxt').split('\n').map(s=>s.trim()).filter(Boolean);if(!a.length)return;ls.set(K.staff,[...new Set(a)]);render();renderRecs();toast('名簿を保存しました')}
+function changePin(){const p=prompt('新しい暗証番号（4けた）');if(p&&/^\d{4}$/.test(p)){ls.set(K.pin,p);toast('暗証番号を変えました')}else if(p!==null)alert('4けたの数字にしてください')}
+
+/* ---- 時計・ネット・起動 ---- */
+function tick(){const n=new Date();$('clock').textContent=hm(n);$('date').textContent=n.toLocaleDateString('ja-JP',{month:'long',day:'numeric',weekday:'short'})}
+function net(){const on=navigator.onLine;$('net').textContent=on?'オンライン':'オフライン（このまま使えます）';$('net').classList.toggle('off',!on)}
+let lastDay=today();
+setInterval(()=>{tick();if(today()!==lastDay){lastDay=today();render()}},1000);
+addEventListener('online',net);addEventListener('offline',net);
+if(!(navigator.standalone||matchMedia('(display-mode: standalone)').matches))$('warn').style.display='block';
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
+tick();net();render();
+</script>
+</body>
+</html>
