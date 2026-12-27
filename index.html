@@ -55,17 +55,58 @@ textarea{width:100%;height:160px}
 table{width:100%;border-collapse:collapse;font-size:15px}
 td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
 .note{font-size:13px;color:var(--sub)}
+.tabs{display:flex;gap:8px}.tab{border:0;border-radius:10px;padding:8px 18px;font-size:17px;font-weight:700;background:#ffffff22;color:#f5efe6}
+.tab.on{background:var(--gold);color:var(--ink)}
+#nippo{display:none}
+.ngrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.ngrid label{display:flex;flex-direction:column;font-size:14px;color:var(--sub);gap:4px}
+.ngrid input,.ngrid select{font-size:20px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.card h3{margin:0 0 10px;font-size:18px}
+.calc{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.calc div{background:var(--bg);border-radius:10px;padding:10px}
+.calc b{display:block;font-size:22px}
+.ta{width:100%;height:80px;font-size:17px}
 </style>
 </head>
 <body>
 <header>
   <h1>そば半 非常用勤怠</h1>
+  <div class="tabs"><button class="tab on" id="tPunch" onclick="tab('punch')">打刻</button><button class="tab" id="tNippo" onclick="tab('nippo')">日報</button></div>
   <span id="net" class="pill">オンライン</span>
   <span id="devp" class="pill"></span>
   <div style="margin-left:auto;text-align:right"><div id="clock">--:--</div><div id="date"></div></div>
 </header>
 <div id="warn">ホーム画面に追加して使ってください（共有ボタン →「ホーム画面に追加」）。そうしないと、しばらく開かないうちに記録が消えることがあります。</div>
-<main><div id="grid"></div></main>
+<main><div id="grid"></div>
+<div id="nippo">
+  <div class="card"><div class="row">
+    <input type="date" id="nDay" onchange="loadNippo()" style="font-size:20px">
+    <label style="font-size:17px"><input type="checkbox" id="nLunch" onchange="calcNippo()" style="width:22px;height:22px"> 昼のみ営業</label>
+    <span style="margin-left:auto">書いた人 <select id="nWho"></select></span>
+  </div></div>
+  <div class="card"><h3>売上・客数（税抜）</h3><div class="ngrid">
+    <label>売上 昼（円）<input type="number" inputmode="numeric" data-k="sDay"></label>
+    <label>売上 夜（円）<input type="number" inputmode="numeric" data-k="sNight"></label>
+    <label>客数 昼（人）<input type="number" inputmode="numeric" data-k="cDay"></label>
+    <label>客数 夜（人）<input type="number" inputmode="numeric" data-k="cNight"></label>
+    <label>仕入（税込・円）<input type="number" inputmode="numeric" data-k="shiire"></label>
+    <label>NPSアンケート（枚）<input type="number" inputmode="numeric" data-k="nps"></label>
+  </div></div>
+  <div class="card"><h3>鴨テツの出数</h3><div class="ngrid">
+    <label>ハーフ<input type="number" inputmode="numeric" data-k="kHalf"></label>
+    <label>レギュラー（100g）<input type="number" inputmode="numeric" data-k="kReg"></label>
+    <label>メモリアル（200g）<input type="number" inputmode="numeric" data-k="kMem"></label>
+  </div></div>
+  <div class="card"><h3>仕込み・在庫の残り</h3><div class="ngrid" id="nItems"></div></div>
+  <div class="card"><h3>ことば</h3>
+    <label>おすすめ商品<input data-k="osusume" style="width:100%;font-size:18px"></label>
+    <label>お客様の声<textarea class="ta" data-k="koe"></textarea></label>
+    <label>明日欲しいもの<textarea class="ta" data-k="hoshii"></textarea></label>
+  </div>
+  <div class="card"><h3>自動計算</h3><div class="calc" id="nCalc"></div></div>
+  <div class="row"><button class="btn in" onclick="saveNippo()">日報を保存</button><button class="btn" onclick="exportNippo(v('nDay'),v('nDay'))">この日の日報をCSVで保存</button></div>
+</div></main>
 <footer>
   <div id="saveinfo" class="info"></div>
   <button class="btn light" onclick="openAdmin()">管理</button>
@@ -103,6 +144,7 @@ td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
     <div class="row">
       <button class="btn small" onclick="exportCSV(v('eFrom'),v('eTo'),'punch')">打刻一覧</button>
       <button class="btn small" onclick="exportCSV(v('eFrom'),v('eTo'),'day')">日別まとめ（労働時間）</button>
+      <button class="btn small" onclick="exportNippo(v('eFrom'),v('eTo'))">日報</button>
     </div>
     <p class="note">打刻一覧は、もう1台のiPadへのコピーや、あとで勤怠アプリへ戻すときに使います。AirDropはネットがなくても送れます。</p>
   </div>
@@ -116,7 +158,12 @@ td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
     <div class="row">この端末の名前 <input id="devName" placeholder="例：iPad1" style="width:140px"> <button class="btn small" onclick="saveDev()">保存</button></div>
     <div>スタッフ名簿（1行に1人）</div>
     <textarea id="staffTxt"></textarea>
-    <div class="row"><button class="btn small" onclick="saveStaff()">名簿を保存</button> <button class="btn small light" onclick="changePin()">暗証番号を変える</button></div>
+    <div style="margin-top:12px">日報の在庫の欄（1行に1つ）</div>
+    <textarea id="itemsTxt"></textarea>
+    <div style="margin-top:12px">打刻しない人の、いつもの時間（例：店長 11:00-14:00 17:00-20:00）。その日に打刻があれば、打刻のほうを使います。</div>
+    <textarea id="fixedTxt" style="height:90px"></textarea>
+    <div class="row">損益分岐点（日商・円）<input type="number" id="beTxt" style="width:160px"></div>
+    <div class="row"><button class="btn small" onclick="saveStaff()">名簿・在庫・時間を保存</button> <button class="btn small light" onclick="changePin()">暗証番号を変える</button></div>
   </div>
 </div></div>
 
@@ -218,7 +265,8 @@ async function importCSV(files){
   for(const f of files){
     const rows=parseCSV(await f.text()), h=rows.shift()||[];
     const ix=n=>h.indexOf(n);
-    if(ix('記録ID')<0){alert(f.name+' は打刻一覧のCSVではありません');continue}
+    if(h[0]==='日報日付'){alert(`${f.name}：日報 ${importNippoRows(h,rows)}日分を取り込みました`);continue}
+    if(ix('記録ID')<0){alert(f.name+' は打刻一覧・日報のCSVではありません');continue}
     rows.forEach(r=>{const id=r[ix('記録ID')];if(!id||ids.has(id)){skip++;return}
       const type=rev[r[ix('種別')]];if(!type){skip++;return}
       a.push({id,d:r[ix('日付')],t:r[ix('時刻')],name:r[ix('名前')],type,dev:r[ix('端末')],at:Date.parse(r[ix('日付')]+'T'+r[ix('時刻')])||Date.now(),edited:!!r[ix('修正')]});
@@ -234,7 +282,7 @@ function openAdmin(){
   else if(prompt('暗証番号を入れてください')!==pin){alert('暗証番号がちがいます');return}
   $('aDay').value=$('eFrom').value=$('eTo').value=today();
   $('addTime').value=hm(new Date());
-  $('devName').value=dev();$('staffTxt').value=staff().join('\n');
+  $('devName').value=dev();$('staffTxt').value=staff().join('\n');$('itemsTxt').value=items().join('\n');$('fixedTxt').value=ls.get('sbk_fixed','');$('beTxt').value=ls.get('sbk_be','')||'';
   renderRecs();$('admin').classList.add('show');
 }
 function renderRecs(){
@@ -249,8 +297,68 @@ function delRec(id){if(!confirm('この記録を削除しますか？'))return;l
 function addRec(){const t=v('addTime'),d=v('aDay');if(!t||!d)return;const a=recs();
   a.push({id:newId(),d,t,name:v('addName'),type:v('addType'),dev:dev(),at:Date.now(),edited:true});ls.set(K.rec,a);renderRecs();render();toast('追加しました')}
 function saveDev(){const n=v('devName').trim();if(!n)return;ls.set(K.dev,n);render();toast('端末名を保存しました')}
-function saveStaff(){const a=v('staffTxt').split('\n').map(s=>s.trim()).filter(Boolean);if(!a.length)return;ls.set(K.staff,[...new Set(a)]);render();renderRecs();toast('名簿を保存しました')}
+function saveStaff(){const it=v('itemsTxt').split('\n').map(s=>s.trim()).filter(Boolean);if(it.length)ls.set('sbk_items',[...new Set(it)]);ls.set('sbk_fixed',v('fixedTxt').trim());ls.set('sbk_be',Number(v('beTxt'))||0);if($('nippo').style.display==='block')loadNippo();const a=v('staffTxt').split('\n').map(s=>s.trim()).filter(Boolean);if(!a.length)return;ls.set(K.staff,[...new Set(a)]);render();renderRecs();toast('名簿を保存しました')}
 function changePin(){const p=prompt('新しい暗証番号（4けた）');if(p&&/^\d{4}$/.test(p)){ls.set(K.pin,p);toast('暗証番号を変えました')}else if(p!==null)alert('4けたの数字にしてください')}
+
+/* ---- 日報 ---- */
+const DEFAULT_ITEMS=['めかぶ','自然薯','大根','ナス','トマト'];
+const beDay=()=>Number(ls.get('sbk_be',0))||0;
+const items=()=>ls.get('sbk_items',DEFAULT_ITEMS);
+const nippoAll=()=>ls.get('sbk_nippo',{});
+const toM=t=>{const[h,m]=String(t).split(':').map(Number);return h*60+m};
+const yen=n=>isFinite(n)?Math.round(n).toLocaleString('ja-JP')+'円':'－';
+const hrs=m=>Math.floor(m/60)+'時間'+pad(Math.round(m%60))+'分';
+function tab(t){$('grid').style.display=t==='punch'?'':'none';$('nippo').style.display=t==='nippo'?'block':'none';
+  $('tPunch').classList.toggle('on',t==='punch');$('tNippo').classList.toggle('on',t==='nippo');if(t==='nippo'){if(!v('nDay'))$('nDay').value=today();loadNippo()}}
+function fixedList(){return ls.get('sbk_fixed','').split('\n').map(l=>l.trim().split(/\s+/)).filter(a=>a.length>1)
+  .map(a=>({name:a[0],t:a.slice(1).map(x=>x.split(/[-〜~]/)).filter(x=>x.length===2)}))}
+function splitMin(a,b){const S=17*60;return[Math.max(0,Math.min(b,S)-a),Math.max(0,b-Math.max(a,S))]}
+function labor(d,lunchOnly){let day=0,night=0;const g={};
+  recs().filter(r=>r.d===d).forEach(r=>(g[r.name]??=[]).push(r));
+  for(const n in g){let inT=null;sortR(g[n]).forEach(r=>{if(r.type==='in')inT=r.t;else if(inT){const[x,y]=splitMin(toM(inT),toM(r.t));day+=x;night+=y;inT=null}})}
+  fixedList().forEach(f=>{if(g[f.name])return;f.t.forEach(([a,b])=>{let A=toM(a),B=toM(b);if(lunchOnly)B=Math.min(B,15*60);if(B<=A)return;const[x,y]=splitMin(A,B);day+=x;night+=y})});
+  return{day,night}}
+function formVals(){const o={};document.querySelectorAll('#nippo [data-k]').forEach(e=>o[e.dataset.k]=e.value);
+  o.items={};document.querySelectorAll('#nItems input').forEach(e=>o.items[e.dataset.i]=e.value);
+  o.lunch=$('nLunch').checked;o.who=v('nWho');return o}
+function loadNippo(){const d=v('nDay'),n=nippoAll()[d]||{};
+  $('nWho').innerHTML='<option></option>'+staff().map(x=>`<option>${esc(x)}</option>`).join('');$('nWho').value=n.who||'';
+  $('nItems').innerHTML=items().map(i=>`<label>${esc(i)}<input data-i="${esc(i)}" value="${esc((n.items||{})[i]||'')}"></label>`).join('');
+  document.querySelectorAll('#nippo [data-k]').forEach(e=>{e.value=n[e.dataset.k]??'';e.oninput=calcNippo});
+  $('nLunch').checked=n.lunch??(new Date(d+'T00:00').getDay()===1);calcNippo()}
+function calcNippo(){const d=v('nDay'),f=formVals(),N=x=>Number(x)||0;
+  const sD=N(f.sDay),sN=N(f.sNight),BE_DAY=beDay(),BE_MONTH=BE_DAY*26,s=sD+sN,cD=N(f.cDay),cN=N(f.cNight),c=cD+cN,L=labor(d,f.lunch);
+  const all={...nippoAll(),[d]:{sDay:f.sDay,sNight:f.sNight}};const ym=d.slice(0,7);
+  const days=Object.keys(all).filter(k=>k.startsWith(ym)&&(N(all[k].sDay)+N(all[k].sNight))>0);
+  const total=days.reduce((a,k)=>a+N(all[k].sDay)+N(all[k].sNight),0);
+  const dim=new Date(+ym.slice(0,4),+ym.slice(5,7),0).getDate();
+  const yoso=days.length?total/days.length*dim:NaN;
+  const box=(t,x)=>`<div>${t}<b>${x}</b></div>`;
+  $('nCalc').innerHTML=[box('売上合計',yen(s)),box('客数合計',c+'人'),box('客単価（全体）',c?yen(s/c):'－'),
+    box('客単価 昼',cD?yen(sD/cD):'－'),box('客単価 夜',cN?yen(sN/cN):'－'),
+    box('労働時間 昼',hrs(L.day)),box('労働時間 夜',hrs(L.night)),
+    box('人時売上高 昼',L.day?yen(sD/(L.day/60)):'－'),box('人時売上高 夜',L.night?yen(sN/(L.night/60)):'－'),
+    box('原価率',s?(N(f.shiire)/s*100).toFixed(1)+'%':'－'),
+    box('損益分岐点（日）まで',!BE_DAY?'管理画面で金額を入れてください':s?(s>=BE_DAY?'達成！':'あと'+yen(BE_DAY-s)):'－'),
+    box('今月の売上（このiPadの分）',yen(total)),box('今月の売上予想',yen(yoso)),
+    box('今月の損益分岐点まで（26日分）',!BE_DAY?'－':total>=BE_MONTH?'達成！':'あと'+yen(BE_MONTH-total))].join('')}
+function saveNippo(){const d=v('nDay');if(!d)return;const a=nippoAll();a[d]={...formVals(),u:Date.now(),dev:dev()};
+  if(ls.set('sbk_nippo',a))toast(d.slice(5).replace('-','/')+' の日報を保存しました')}
+const NCOLS=[['sDay','売上昼'],['sNight','売上夜'],['cDay','客数昼'],['cNight','客数夜'],['shiire','仕入'],['nps','NPS枚数'],['kHalf','鴨テツハーフ'],['kReg','鴨テツレギュラー'],['kMem','鴨テツメモリアル'],['osusume','おすすめ商品'],['koe','お客様の声'],['hoshii','明日欲しいもの']];
+async function exportNippo(from,to){const a=nippoAll(),ds=Object.keys(a).filter(d=>(!from||d>=from)&&(!to||d<=to)).sort();
+  if(!ds.length){toast('その期間の日報はありません');return}
+  const its=[...new Set(ds.flatMap(d=>Object.keys(a[d].items||{})).concat(items()))];
+  const rows=[['日報日付','昼のみ','書いた人',...NCOLS.map(c=>c[1]),...its.map(i=>'残り:'+i),'端末','更新']]
+    .concat(ds.map(d=>{const n=a[d];return[d,n.lunch?'昼のみ':'',n.who||'',...NCOLS.map(c=>n[c[0]]??''),...its.map(i=>(n.items||{})[i]??''),n.dev||'',n.u||'']}));
+  const name=`非常用勤怠_日報_${from===to?from:from+'_'+to}_${dev()}.csv`,file=new File([toCSV(rows)],name,{type:'text/csv'});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file],title:name});
+    else{const x=document.createElement('a');x.href=URL.createObjectURL(file);x.download=name;document.body.appendChild(x);x.click();x.remove()}}
+  catch(e){if(e.name!=='AbortError')alert('保存できませんでした：'+e.message)}}
+function importNippoRows(h,rows){const a=nippoAll();let add=0;const ix=n=>h.indexOf(n);
+  rows.forEach(r=>{const d=r[0],u=Number(r[ix('更新')])||0;if(!d||(a[d]&&(a[d].u||0)>=u))return;
+    const n={lunch:r[1]==='昼のみ',who:r[2],u,dev:r[ix('端末')],items:{}};NCOLS.forEach(c=>n[c[0]]=r[ix(c[1])]??'');
+    h.forEach((k,i)=>{if(k.startsWith('残り:'))n.items[k.slice(3)]=r[i]});a[d]=n;add++});
+  ls.set('sbk_nippo',a);return add}
 
 /* ---- 時計・ネット・起動 ---- */
 function tick(){const n=new Date();$('clock').textContent=hm(n);$('date').textContent=n.toLocaleDateString('ja-JP',{month:'long',day:'numeric',weekday:'short'})}
