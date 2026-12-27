@@ -151,7 +151,7 @@ function stateOf(name){
   return last.type==='in'?{cls:'working',txt:'出勤中 '+last.t+'〜',next:'out'}:{cls:'done',txt:'退勤 '+last.t,next:'in'};
 }
 function render(){
-  if(!staff().length){$('grid').innerHTML='<p style="font-size:20px">スタッフ名簿がまだありません。右下の「管理」から名簿を入れてください。</p>';}
+  if(!staff().length){$('grid').innerHTML='<p style="font-size:20px;grid-column:1/-1">スタッフ名簿がまだありません。右下の「管理」から名簿を入れてください。</p>';}
   else $('grid').innerHTML=staff().map(n=>{const s=stateOf(n);return `<button class="staff ${s.cls}" onclick="openPunch(this.dataset.n)" data-n="${esc(n)}">${esc(n)}<small>${s.txt}</small></button>`}).join('');
   $('devp').textContent=dev();
   const last=ls.get(K.saved,null), unsaved=recs().filter(r=>!last||r.at>last).length, info=$('saveinfo');
