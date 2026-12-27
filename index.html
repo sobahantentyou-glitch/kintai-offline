@@ -82,6 +82,7 @@ td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
 <div id="nippo">
   <div class="card"><div class="row">
     <input type="date" id="nDay" onchange="loadNippo()" style="font-size:20px">
+    <label style="font-size:17px">天気 <input data-k="tenki" style="width:90px;font-size:18px"></label>
     <label style="font-size:17px"><input type="checkbox" id="nLunch" onchange="calcNippo()" style="width:22px;height:22px"> 昼のみ営業</label>
     <span style="margin-left:auto">書いた人 <select id="nWho"></select></span>
   </div></div>
@@ -92,6 +93,7 @@ td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
     <label>客数 夜（人）<input type="number" inputmode="numeric" data-k="cNight"></label>
     <label>仕入（税込・円）<input type="number" inputmode="numeric" data-k="shiire"></label>
     <label>NPSアンケート（枚）<input type="number" inputmode="numeric" data-k="nps"></label>
+    <label>ナイスカード（枚）<input type="number" inputmode="numeric" data-k="nice"></label>
   </div></div>
   <div class="card"><h3>鴨テツの出数</h3><div class="ngrid">
     <label>ハーフ<input type="number" inputmode="numeric" data-k="kHalf"></label>
@@ -100,9 +102,15 @@ td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
   </div></div>
   <div class="card"><h3>仕込み・在庫の残り</h3><div class="ngrid" id="nItems"></div></div>
   <div class="card"><h3>ことば</h3>
-    <label>おすすめ商品<input data-k="osusume" style="width:100%;font-size:18px"></label>
+    <label>おすすめ商品の出数（例：レンコン天ぷら7）<input data-k="osusume" style="width:100%;font-size:18px"></label>
     <label>お客様の声<textarea class="ta" data-k="koe"></textarea></label>
     <label>明日欲しいもの<textarea class="ta" data-k="hoshii"></textarea></label>
+    <label>NPSに寄せられた、そば半のいいところ<textarea class="ta" data-k="npsGood"></textarea></label>
+    <label>良かったこと・嬉しかったこと／今日のナイスな人とその行動<textarea class="ta" data-k="good"></textarea></label>
+    <label>改善提案（こうすればもっと良くなること）<textarea class="ta" data-k="kaizen"></textarea></label>
+    <label>「これはやめよう！」と思うこと<textarea class="ta" data-k="yameyo"></textarea></label>
+    <label>みんなに教えたい・伝えたいこと<textarea class="ta" data-k="tsutae"></textarea></label>
+    <label>今日の行動指針で意識したもの<textarea class="ta" data-k="shishin"></textarea></label>
   </div>
   <div class="card"><h3>自動計算</h3><div class="calc" id="nCalc"></div></div>
   <div class="row"><button class="btn in" onclick="saveNippo()">日報を保存</button><button class="btn" onclick="exportNippo(v('nDay'),v('nDay'))">この日の日報をCSVで保存</button></div>
@@ -301,7 +309,7 @@ function saveStaff(){const it=v('itemsTxt').split('\n').map(s=>s.trim()).filter(
 function changePin(){const p=prompt('新しい暗証番号（4けた）');if(p&&/^\d{4}$/.test(p)){ls.set(K.pin,p);toast('暗証番号を変えました')}else if(p!==null)alert('4けたの数字にしてください')}
 
 /* ---- 日報 ---- */
-const DEFAULT_ITEMS=['めかぶ','自然薯','大根','ナス','トマト'];
+const DEFAULT_ITEMS=['めかぶ（P）','自然薯（P）','冷つゆ','冷ネギ','温ネギ','太ネギ','鴨（本）','火入れ鴨肉','冷凍鴨肉','大根','カボチャ','ごぼう','濃水（塩水）','バター','人参','玉ねぎ','うずら卵','たまご','わさび','あおみ','トマト','ナス','キノコ','レタス'];
 const beDay=()=>Number(ls.get('sbk_be',0))||0;
 const items=()=>ls.get('sbk_items',DEFAULT_ITEMS);
 const nippoAll=()=>ls.get('sbk_nippo',{});
@@ -344,7 +352,7 @@ function calcNippo(){const d=v('nDay'),f=formVals(),N=x=>Number(x)||0;
     box('今月の損益分岐点まで（26日分）',!BE_DAY?'－':total>=BE_MONTH?'達成！':'あと'+yen(BE_MONTH-total))].join('')}
 function saveNippo(){const d=v('nDay');if(!d)return;const a=nippoAll();a[d]={...formVals(),u:Date.now(),dev:dev()};
   if(ls.set('sbk_nippo',a))toast(d.slice(5).replace('-','/')+' の日報を保存しました')}
-const NCOLS=[['sDay','売上昼'],['sNight','売上夜'],['cDay','客数昼'],['cNight','客数夜'],['shiire','仕入'],['nps','NPS枚数'],['kHalf','鴨テツハーフ'],['kReg','鴨テツレギュラー'],['kMem','鴨テツメモリアル'],['osusume','おすすめ商品'],['koe','お客様の声'],['hoshii','明日欲しいもの']];
+const NCOLS=[['sDay','売上昼'],['sNight','売上夜'],['cDay','客数昼'],['cNight','客数夜'],['shiire','仕入'],['nps','NPS枚数'],['kHalf','鴨テツハーフ'],['kReg','鴨テツレギュラー'],['kMem','鴨テツメモリアル'],['nice','ナイスカード枚数'],['tenki','天気'],['osusume','おすすめ商品の出数'],['koe','お客様の声'],['hoshii','明日欲しいもの'],['npsGood','NPSのいいところ'],['good','良かったこと'],['kaizen','改善提案'],['yameyo','やめようと思うこと'],['tsutae','伝えたいこと'],['shishin','意識した行動指針']];
 async function exportNippo(from,to){const a=nippoAll(),ds=Object.keys(a).filter(d=>(!from||d>=from)&&(!to||d<=to)).sort();
   if(!ds.length){toast('その期間の日報はありません');return}
   const its=[...new Set(ds.flatMap(d=>Object.keys(a[d].items||{})).concat(items()))];
